@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E-Kas OSIS</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap');
+        
+        body { font-family: 'Poppins', sans-serif; background: #0f172a; color: white; padding: 20px; margin: 0; }
+        .glass { background: rgba(255,255,255,0.05); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.1); border-radius: 20px; padding: 20px; margin-bottom: 20px; }
+        .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 15px; }
+        .hidden { display: none; }
+        
+        input, select, button { width: 100%; padding: 12px; margin: 5px 0; border-radius: 12px; border: none; font-family: 'Poppins'; box-sizing: border-box; font-size: 14px; }
+        input, select { background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.2); }
+        
+        .btn-primary { background: #3b82f6; color: white; font-weight: 600; cursor: pointer; }
+        .btn-success { background: #10b981; color: white; cursor: pointer; }
+        .btn-danger { background: #ef4444; color: white; cursor: pointer; }
+        .btn-warning { background: #f59e0b; color: white; font-weight: 600; cursor: pointer; }
+
+        .scroll-wrapper { width: 100%; overflow-x: auto; padding-bottom: 15px; cursor: grab; }
+        .scroll-wrapper::-webkit-scrollbar { height: 8px; }
+        .scroll-wrapper::-webkit-scrollbar-thumb { background: #3b82f6; border-radius: 10px; }
+
+        .chart-area-line { min-width: 100%; height: 2000px; } 
+        .chart-area-bar { min-width: 100%; height: 1000px; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 10px; min-width: 1000px; }
+        th { text-align: left; color: #3b82f6; border-bottom: 2px solid #3b82f6; padding: 12px 10px; text-transform: uppercase; }
+        td { padding: 12px 10px; border-bottom: 1px solid rgba(225,255,255,0.05); }
+        .label-sm { font-size: 10px; color: #94a3b8; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; display: block; margin-bottom: 10px; }
+        
+        #notification { position: fixed; top: 20px; right: 20px; padding: 15px 25px; border-radius: 12px; color: white; z-index: 10000; transform: translateX(200%); transition: 0.5s; }
+        #notification.show { transform: translateX(0); }
+    </style>
+</head>
+<body>
+
+    <div id="notification"></div>
+
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2 style="margin:0;">E-KAS <span style="color: #3b82f6;">OSIS</span></h2>
+        <button id="auth-btn" onclick="toggleLogin()" class="btn-primary" style="width: auto; padding: 10px 20px;">Admin Login</button>
+    </div>
+
+    <div class="glass" style="text-align: center;">
+        <span class="label-sm">Total Saldo Gabungan</span>
+        <h1 id="disp-total" style="font-size: clamp(30px, 5vw, 50px); color: #10b981; margin: 10px 0;">Rp 0</h1>
+        <div style="display: flex; gap: 15px; justify-content: center; flex-wrap: wrap;">
+            <div class="glass" style="padding: 10px 20px; margin: 0;"> Sekolah: <br> <b id="disp-sekolah" style="color:#3b82f6">Rp 0</b></div>
+            <div class="glass" style="padding: 10px 20px; margin: 0;"> Anggota: <br> <b id="disp-anggota" style="color:#f59e0b">Rp 0</b></div>
+        </div>
+    </div>
+
+    <div id="login-section" class="glass hidden" style="max-width: 400px; margin: 0 auto 20px;">
+        <input type="text" id="user" placeholder="Username">
+        <input type="password" id="pass" placeholder="Password">
+        <button onclick="doLogin()" class="btn-success">Masuk</button>
+    </div>
+
+    <div id="admin-panel" class="hidden">
+        <div class="grid-4">
+            <div class="glass">
+                <span class="label-sm">1. Transaksi</span>
+                <input type="date" id="tgl">
+                <select id="tipe"><option value="Masuk">Masuk</option><option value="Keluar">Keluar</option></select>
+                <select id="asal"><option value="Sekolah">Kas Sekolah</option><option value="Anggota">Kas Anggota</option></select>
+                <input type="text" id="jenis" placeholder="Keterangan">
+                <input type="number" id="nom" placeholder="Nominal Rp">
+                <button onclick="simpanKas()" class="btn-success">Simpan Data</button>
+            </div>
+            
+            <div class="glass">
+                <span class="label-sm">2. Manajemen Anggota</span>
+                <input type="text" id="nama-member" placeholder="Nama Anggota Baru">
+                <button onclick="memberOp('addMember')" class="btn-primary">Tambah Anggota</button>
+                <hr style="opacity:0.1; margin: 10px 0;">
+                <select id="del-member"></select>
+                <button onclick="memberOp('delMember')" class="btn-danger">Hapus Anggota</button>
+            </div>
+
+            <div class="glass">
+                <span class="label-sm">3. Iuran & Sinkron</span>
+                <select id="sel-member-iuran"></select>
+                <select id="sel-event"></select>
+                <input type="number" id="nom-iuran" placeholder="Nominal">
+                <button onclick="inputIuran()" class="btn-primary">Bayar Iuran</button>
+                <button onclick="rekapUlang()" class="btn-warning" style="margin-top: 10px;">🔄 Rekap Saldo</button>
+            </div>
+
+            <div class="glass">
+                <span class="label-sm">4. Data Event</span>
+                <input type="text" id="ev-nama" placeholder="Nama Event">
+                <input type="date" id="ev-tgl">
+                <button onclick="tambahEventCustom()" class="btn-primary">Tambah Event</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="glass">
+        <span class="label-sm">📈 Kurva Kas (Dynamic Lane & Auto-Scale)</span>
+        <div class="scroll-wrapper">
+            <div class="chart-area-line" id="line-container"><canvas id="lineChart"></canvas></div>
+        </div>
+    </div>
+
+    <div class="glass">
+        <span class="label-sm">📊 Saldo Member (1000px | Max 500rb)</span>
+        <div class="scroll-wrapper">
+            <div class="chart-area-bar" id="bar-container"><canvas id="barChart"></canvas></div>
+        </div>
+    </div>
+
+    <div class="glass" style="overflow-x: auto;">
+        <span class="label-sm">📜 Riwayat Transaksi</span>
+        <table>
+            <thead>
+                <tr>
+                    <th>TGL</th><th>TIPE</th><th>SUMBER</th><th>KET</th><th>IN</th><th>OUT</th><th>TOTAL</th>
+                    <th style="color:#f59e0b">ADMIN</th><th>SCH</th><th>MEM</th>
+                </tr>
+            </thead>
+            <tbody id="tabel-body"></tbody>
+        </table>
+    </div>
+
+<script>
+    const webAppUrl = "https://script.google.com/macros/s/AKfycbx3OKEIu8tk6-4qyh7u5I23EcBWnJpK2swas9PeQNh_pO0pXCuUtHmpcRAfrb2RWAB8/exec";
+    let myBarChart, myLineChart, isAdmin = false, currentUser = "";
+
+    function notify(msg, type = 'success') {
+        const n = document.getElementById('notification');
+        n.innerText = msg; n.style.background = type === 'success' ? '#10b981' : '#ef4444';
+        n.classList.add('show'); setTimeout(() => n.classList.remove('show'), 3000);
+    }
+
+    function renderLine(lab, dIn, dOut) {
+        const container = document.getElementById('line-container');
+        if (lab.length > 15) container.style.minWidth = (lab.length * 80) + "px";
+        const lastNomIn = dIn[dIn.length - 1] || 0;
+        const lastNomOut = dOut[dOut.length - 1] || 0;
+
+        if(myLineChart) myLineChart.destroy();
+        myLineChart = new Chart(document.getElementById('lineChart'), {
+            type: 'line',
+            data: { labels: lab, datasets: [
+                { label: 'Masuk', data: dIn, borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)', fill: true, tension: 0.3 },
+                { label: 'Keluar', data: dOut, borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)', fill: true, tension: 0.3 }
+            ]},
+            options: {
+                maintainAspectRatio: false,
+                scales: {
+                    x: { ticks: { color: '#94a3b8', font: { size: 10 }, minRotation: 45, maxRotation: 45 } },
+                    y: {
+                        beginAtZero: true, suggestedMax: 500000,
+                        ticks: { 
+                            color: '#94a3b8', font: { size: 9 }, autoSkip: false,
+                            callback: (v) => (v === lastNomIn || v === lastNomOut) ? "📌 " + v.toLocaleString() : (v % 50000 === 0 ? v.toLocaleString() : null),
+                            afterBuildTicks: (axis) => {
+                                [lastNomIn, lastNomOut].forEach(n => { if(n > 0 && !axis.ticks.find(t => t.value === n)) axis.ticks.push({value: n}); });
+                                axis.ticks.sort((a,b) => a.value - b.value);
+                            }
+                        },
+                        grid: { 
+                            color: (c) => (c.tick.value === lastNomIn || c.tick.value === lastNomOut) ? 'rgba(59, 130, 246, 0.4)' : 'rgba(255,255,255,0.05)',
+                            lineWidth: (c) => (c.tick.value === lastNomIn || c.tick.value === lastNomOut) ? 2 : 1
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    function renderBar(lab, dat) {
+        const container = document.getElementById('bar-container');
+        if (lab.length > 8) container.style.minWidth = (lab.length * 100) + "px";
+        if(myBarChart) myBarChart.destroy();
+        myBarChart = new Chart(document.getElementById('barChart'), {
+            type: 'bar',
+            data: { labels: lab, datasets: [{ label: 'Saldo', data: dat, backgroundColor: '#3b82f6', borderRadius: 5 }] },
+            options: {
+                maintainAspectRatio: false,
+                scales: {
+                    x: { ticks: { color: '#94a3b8', font: { size: 10 }, minRotation: 45, maxRotation: 45 } },
+                    y: {
+                        min: 0, max: 500000,
+                        ticks: { stepSize: 10000, color: '#94a3b8', font: { size: 9 }, callback: (v) => v % 20000 === 0 ? (v/1000).toLocaleString() + ' Rb' : '' },
+                        grid: { color: 'rgba(255,255,255,0.05)' }
+                    }
+                }
+            }
+        });
+    }
+
+    async function fetchData() {
+        try {
+            const res = await fetch(webAppUrl, { method: "POST", body: JSON.stringify({ action: "read" }) });
+            const d = await res.json();
+            document.getElementById('disp-total').innerText = "Rp " + d.totalSaldo.toLocaleString();
+            document.getElementById('disp-sekolah').innerText = "Rp " + d.saldoSekolah.toLocaleString();
+            document.getElementById('disp-anggota').innerText = "Rp " + d.saldoAnggota.toLocaleString();
+            
+            updateSelect('sel-member-iuran', d.daftarAnggota);
+            updateSelect('del-member', d.daftarAnggota);
+            updateSelect('sel-event', d.events);
+            
+            const tbody = document.getElementById('tabel-body'); tbody.innerHTML = '';
+            let lLabels = [], lIn = [], lOut = [];
+            if(d.transaksi) {
+                d.transaksi.slice().reverse().slice(0, 20).forEach(r => {
+                    tbody.innerHTML += `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td>
+                        <td style="color:#10b981">${r[4].toLocaleString()}</td><td style="color:#ef4444">${r[5].toLocaleString()}</td>
+                        <td style="font-weight:600">${r[6].toLocaleString()}</td><td style="color:#f59e0b">${r[7]}</td>
+                        <td>${r[8].toLocaleString()}</td><td>${r[9].toLocaleString()}</td></tr>`;
+                });
+                d.transaksi.forEach(r => { lLabels.push(r[0]); lIn.push(r[4]); lOut.push(r[5]); });
+            }
+            renderLine(lLabels, lIn, lOut);
+            renderBar(Object.keys(d.grafikBatang), Object.values(d.grafikBatang));
+        } catch(e) { console.error(e); }
+    }
+
+    function doLogin() {
+        const u = document.getElementById('user').value, p = document.getElementById('pass').value;
+        if ((u === "bendahara1" && p === "osis01") || (u === "bendahara2" && p === "osis02")) {
+            isAdmin = true; currentUser = u;
+            document.getElementById('admin-panel').classList.remove('hidden');
+            document.getElementById('login-section').classList.add('hidden');
+            document.getElementById('auth-btn').innerText = "Logout (" + u + ")";
+            notify("Akses Admin Aktif");
+        } else { notify("Login Gagal!", "error"); }
+    }
+
+    function toggleLogin() { if(isAdmin) { location.reload(); } else { document.getElementById('login-section').classList.toggle('hidden'); } }
+    
+    async function apiCall(data) {
+        data.username = currentUser;
+        try {
+            await fetch(webAppUrl, { method: "POST", body: JSON.stringify(data) });
+            setTimeout(fetchData, 1000); notify("Berhasil!");
+        } catch (e) { notify("Error!", "error"); }
+    }
+
+    // FUNGSI TAMBAH EVENT SINKRON DENGAN CODE.GS
+    function tambahEventCustom() {
+        const n = document.getElementById('ev-nama').value;
+        const t = document.getElementById('ev-tgl').value;
+        if(n && t) {
+            const formatTgl = t.split('-').reverse().join('/');
+            apiCall({ 
+                action: "addEvent", 
+                namaEvent: n, 
+                tanggalEvent: formatTgl 
+            });
+            document.getElementById('ev-nama').value = "";
+        } else { notify("Nama & Tanggal wajib diisi!", "error"); }
+    }
+
+    function updateSelect(id, list) { document.getElementById(id).innerHTML = list.map(i => `<option value="${i}">${i}</option>`).join(''); }
+    function simpanKas() { if(document.getElementById('nom').value) apiCall({ action: "write", tanggal: document.getElementById('tgl').value, tipe: document.getElementById('tipe').value, asal: document.getElementById('asal').value, jenis: document.getElementById('jenis').value, nominal: document.getElementById('nom').value }); }
+    function rekapUlang() { apiCall({ action: "rekap" }); }
+    function inputIuran() { if(document.getElementById('nom-iuran').value) apiCall({ action: "inputIuran", nama: document.getElementById('sel-member-iuran').value, event: document.getElementById('sel-event').value, nominal: document.getElementById('nom-iuran').value }); }
+    function memberOp(act) { const n = act==='addMember' ? document.getElementById('nama-member').value : document.getElementById('del-member').value; if(n) apiCall({ action: act, nama: n }); }
+    
+    window.onload = fetchData;
+</script>
+</body>
+</html>
